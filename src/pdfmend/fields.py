@@ -18,6 +18,7 @@ from pathlib import Path
 from . import chunk as chunking
 from . import llm, merge, profiles, quality
 from .extract import extract
+from .i18n import t
 from .model import Document
 
 MISSING = merge.MISSING
@@ -27,9 +28,9 @@ def load_schema(path: Path) -> dict:
     try:
         schema = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise ValueError(f"{path.name} 不是合法 JSON：{exc.msg}") from exc
+        raise ValueError(t("fields.not_json", name=path.name, error=exc.msg)) from exc
     if not isinstance(schema, dict) or not schema:
-        raise ValueError("schema 必须是非空 JSON 对象，例如 {\"金额\": \"数字\", \"日期\": \"YYYY-MM-DD\"}")
+        raise ValueError(t("fields.schema_not_object"))
     return schema
 
 
@@ -62,7 +63,7 @@ def build_messages(src: Path, schema: dict, ocr: str = "auto", vision: bool = Fa
     text = document_text(doc)
     images = page_images(src) if vision else []
     if not text and not images:
-        raise ValueError(f"{src.name} 没有可用文本（扫描件请先 --ocr auto 并安装 pdfmend[ocr]）")
+        raise ValueError(t("fields.no_text", name=src.name))
     return llm.build_field_messages(text, schema, images=images)
 
 
@@ -71,9 +72,7 @@ def profile_for(schema_path: Path | None, name: str | None) -> dict:
         return profiles.load(name)
     if schema_path:
         return profiles.from_schema(schema_path)
-    raise ValueError(
-        f"请给 --profile（{', '.join(profiles.available())}）或 --schema"
-    )
+    raise ValueError(t("fields.need_profile", options=", ".join(profiles.available())))
 
 
 def make_chunks(doc: Document, enabled: bool = True) -> list[chunking.Chunk]:
@@ -162,13 +161,13 @@ def run(
     prof = profile_for(schema_path, profile)
     doc = extract(src, ocr=ocr)
     if not doc.blocks and not doc.tables:
-        raise ValueError(f"{src.name} 没有可用内容（扫描件请先 --ocr auto 并安装 pdfmend[ocr]）")
+        raise ValueError(t("fields.no_content", name=src.name))
     chunks = make_chunks(doc, enabled=chunk)
     cfg = llm.config_from_env(provider, model)
 
     results, errors = _extract_chunks(chunks, prof, cfg, src=src, vision=vision)
     if not results:
-        raise llm.LLMError(f"所有分块都失败了：{errors[0] if errors else '未知原因'}")
+        raise llm.LLMError(t("fields.all_chunks_failed", error=errors[0] if errors else ""))
     merged = merge.merge_fields(results, prof)
 
     passes = 1
@@ -252,5 +251,5 @@ def dry_run_messages(
             images=page_images(src) if vision else None,
         )
     if schema_path is None:
-        raise ValueError("dry-run 需要 --profile 或 --schema")
+        raise ValueError(t("fields.dry_run_need"))
     return build_messages(src, load_schema(schema_path), ocr=ocr, vision=vision)

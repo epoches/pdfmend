@@ -45,6 +45,8 @@ markitdown 是个好工具，我们在它上面省了很多时间。但它面向
 
 pdfmend 是**免费、无功能限制**的（MIT 许可，源码全在仓库里）。如果它帮你省下了一个下午，可以扫上面的**微信赞赏码**请作者喝杯咖啡 —— 这是自愿的，不赞赏也不影响任何功能。
 
+**反馈**：用着不对、转坏了、想要什么功能，发邮件到 **epoches@sohu.com**。程序里左侧栏有「反馈」按钮、「关于」窗口里可以直接点邮箱或按「写邮件反馈」，都会打开你的邮件客户端并预填主题。转坏的文件最好一起附上（请先确认里面没有不该外发的信息）。
+
 **注册码**（可选，支持作者可换取一个长期注册码）：两步。
 
 1. **申请**：在「关于 → 注册…」里填 **注册名、邮箱、赞助码/交易单号**，点「提交申请」。请求会带上本机机器码，发到 `https://jyang.top/api/regrequest.php`。
@@ -193,15 +195,23 @@ pdfmend feedback stats                         # 看哪类错误反复出现
 
 不想开命令行的人，用同一个引擎做的图形界面：拖文件 → 选格式 → 看质量分 → 拿走 Markdown / Excel。
 
-- 下载：到 [Releases](https://github.com/epoches/pdfmend/releases) 拿 `PDFMend-*-windows-x64.zip`，解压双击 `PDFMend.exe`，**不需要装 Python**。
+- 下载：到 [jyang.top/pdfmend](https://jyang.top/pdfmend/) 拿安装包或 `PDFMend-*-windows-x64.zip`（也可以走 [Releases](https://github.com/epoches/pdfmend/releases)）；解压双击 `PDFMend.exe`，**不需要装 Python**。
 - 从源码跑：`pip install -e ".[desktop]"`，然后 `pdfmend-desktop`（或 `python -m pdfmend.desktop`）。
-- 四个页面：首页（拖拽/最近）、文件转换（队列、格式、输出目录、进度、可取消）、结果预览（质量卡、Markdown、报告 JSON、输出文件、AI 字段抽取）、设置（格式/OCR/主题/服务商/模型/Base URL/Key）。
+- 四个页面：首页（拖拽/最近）、文件转换（队列、格式、输出目录、进度、可取消）、结果预览（质量卡、Markdown、报告 JSON、输出文件、AI 字段抽取）、设置（格式/OCR/主题/语言/服务商/模型/Base URL/Key）。
 - 批量队列跑在 `QThreadPool` 里，界面不冻结；转换逻辑与 CLI 是同一套 `services/conversion.py`，所以质量分不会两处不一致。
 - **Key 存进 Windows 凭据管理器**（`keyring`），不写配置文件、不写日志；没 Key 时所有本地功能照常可用。
 - 免费、MIT、无账号、无云上传；「支持作者」只是一页说明，不做支付、不加权限。
 - v0.7：侧栏「关于」显示版本、作者 `epoch`、本机机器码、注册状态与微信赞赏码；注册码可选（见上文「支持作者」），**不注册也不限制任何功能**，只是未注册副本每 5 次转换提醒一次。
 - v0.8：注册改成两步——「申请」（注册名 + 邮箱 + 赞助单号 → 提交到服务器）和「注册」（注册名 + 邮件里的码）。审核在服务端的人工页面完成，批准时自动生成并发邮件。
 - 转换记录写在本机 `tmp/conversions.jsonl`（程序目录旁，绿色版可随身带）；只在本机，不上传。`PDFMEND_TMP` 可改位置，装到只读目录时自动退回 `%LOCALAPPDATA%\\PDFMend\\tmp`。
+
+**中英双语**（界面、命令行、报告标签都能切换）：
+
+- 桌面版：设置 → 语言 → 跟随系统 / 简体中文 / English，切换即时生效，不重启、队列和结果都不丢。
+- 命令行：`pdfmend --lang en convert 报表.pdf`；`--lang` 要写在子命令**前面**。
+- 环境变量：`PDFMEND_LANG=en`（优先级最高，适合批处理脚本和 CI）。
+- 默认「跟随系统」：中文系统用简体中文，其他系统用英文；中文是源语言，缺翻译时回退到中文而不是报错。
+- Markdown / HTML / Excel 里的质量分结论、原因和表头也跟着语言走（`to_html()` 会写对 `<html lang>`）。
 
 自己打包：
 
@@ -236,6 +246,7 @@ pdfmend 报表.pdf -f md                    # 只要 Markdown
 pdfmend 目录/ -o out/ -f md,xlsx,json     # 批处理整个目录
 pdfmend 报表.pdf --strict 85              # 质量分低于 85 时退出码 2（给 CI 用）
 pdfmend check 报表.pdf                    # 只体检，不写文件
+pdfmend --lang en 报表.pdf                # 英文界面 + 英文报告标签
 ```
 
 `-f` 可选：`md`、`xlsx`、`json`、`html`。
@@ -362,6 +373,7 @@ python examples/benchmark_vs_markitdown.py
 - v0.5.2 keeps two-column rows readable: a horizontal gap wider than `max(1.5×font size, 8pt)` becomes a word break, so a CV row no longer reads `2026.2法学|硕士新南威尔士大学`.
 - v0.6 adds **PDFMend Desktop** (PySide6, Windows x64): drag files in, batch queue, quality cards, Markdown/JSON preview, AI field extraction, and a settings page whose API keys live in the Windows credential manager. The GUI calls the same `services/` layer as the CLI, so scores cannot drift. `pip install "pdfmend[desktop]"` or grab the release ZIP.
 - v0.7 adds **About + optional registration**: the About box shows the author, the machine code and the WeChat donation QR; a code is `HMAC-SHA256(secret, user|date|machine)` rendered as `YYYYMMDD-BASE32`, so it verifies offline and is re-checked against `jyang.top` when online. Registered copies never see the donation reminder that unregistered ones get every five conversions. Conversion history stays local in `tmp/conversions.jsonl`.
+- Unreleased: **bilingual UI and reports** — Simplified Chinese and English. The desktop app has Settings → Language (follow the system / 简体中文 / **English**), the CLI takes `--lang {auto,zh,en}` before the subcommand, and `PDFMEND_LANG` overrides both. Report summaries, quality verdicts and Excel/HTML headers follow the language too; Chinese stays the source language and the default.
 - v0.2 recovers **non-standard layouts**: rule-less tables (whitespace-only columns), multi-column prose read in column order, repeated running heads/footers dropped, and a table split across pages merged back into one (`continued`).
 - It does **not** round-trip back into PDF, guess OCR results silently, or read legacy `.doc/.xls`.
 
@@ -369,6 +381,7 @@ python examples/benchmark_vs_markitdown.py
 pip install -e .
 pdfmend report.pdf            # -> report.md, report.xlsx, report.report.html
 pdfmend report.pdf --strict 85
+PDFMEND_LANG=en pdfmend report.pdf   # English UI and English report labels
 ```
 
 ## 为什么开源这个

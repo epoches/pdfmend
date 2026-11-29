@@ -1,4 +1,9 @@
-"""Main window: sidebar navigation plus a stacked page area."""
+"""Main window: sidebar navigation plus a stacked page area.
+
+Every label goes through :func:`pdfmend.i18n.t`.  Switching language rebuilds
+the widgets (cheap, and it guarantees nothing is left untranslated) while the
+shared :class:`~pdfmend.desktop.state.Workspace` keeps the queue and results.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +26,7 @@ from PySide6.QtWidgets import (
 
 from pdfmend import __version__, usage
 from pdfmend.config.settings import Settings
-from pdfmend.desktop.dialogs.about import open_about
+from pdfmend.desktop.dialogs.about import FEEDBACK_EMAIL, open_about, open_feedback
 from pdfmend.desktop.dialogs.donation import open_donation
 from pdfmend.desktop.pages.convert import ConvertPage
 from pdfmend.desktop.pages.home import HomePage
@@ -29,14 +34,10 @@ from pdfmend.desktop.pages.results import ResultsPage
 from pdfmend.desktop.pages.settings import SettingsPage
 from pdfmend.desktop.state import Workspace
 from pdfmend.desktop.theme import apply_theme
+from pdfmend.i18n import set_locale, t
 from pdfmend.services.conversion import scan_files
 
-NAV = (
-    ("首页", 0),
-    ("文件转换", 1),
-    ("结果预览", 2),
-    ("设置", 3),
-)
+NAV = ("nav.home", "nav.convert", "nav.results", "nav.settings")
 
 
 class MainWindow(QMainWindow):
@@ -46,7 +47,14 @@ class MainWindow(QMainWindow):
         self.resize(1180, 760)
         self.settings = settings or Settings()
         self.workspace = Workspace(self)
+        self._page = 0
+        self._build()
 
+    # -- build -----------------------------------------------------------
+    def _build(self) -> None:
+        old_group = getattr(self, "nav_group", None)
+        if old_group is not None:
+            old_group.deleteLater()  # rebuilt widgets take their buttons with them
         root = QWidget()
         root.setObjectName("Root")
         layout = QHBoxLayout(root)
@@ -66,8 +74,10 @@ class MainWindow(QMainWindow):
 
         self._wire()
         self.apply_theme(self.settings.theme)
+        self.go(self._page)
+        if self.workspace.files:
+            self.convert.table.reload()
 
-    # -- build -----------------------------------------------------------
     def _build_sidebar(self) -> QWidget:
         side = QFrame()
         side.setObjectName("Sidebar")
@@ -79,30 +89,36 @@ class MainWindow(QMainWindow):
         brand = QLabel("PDFMend")
         brand.setObjectName("Brand")
         layout.addWidget(brand)
-        tagline = QLabel("本地文档解析与质检")
+        tagline = QLabel(t("app.tagline"))
         tagline.setObjectName("Muted")
         layout.addWidget(tagline)
         layout.addSpacing(14)
 
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
-        for index, (label, page) in enumerate(NAV):
-            button = QPushButton(label)
+        for index, key in enumerate(NAV):
+            button = QPushButton(t(key))
             button.setObjectName("Nav")
             button.setCheckable(True)
             button.setChecked(index == 0)
-            button.clicked.connect(lambda _=False, page=page: self.go(page))
+            button.clicked.connect(lambda _=False, page=index: self.go(page))
             self.nav_group.addButton(button, index)
             layout.addWidget(button)
 
         layout.addStretch(1)
 
-        support = QPushButton("支持作者")
+        support = QPushButton(t("nav.support"))
         support.setObjectName("Ghost")
         support.clicked.connect(lambda: open_donation(self))
         layout.addWidget(support)
 
-        about = QPushButton("关于")
+        feedback = QPushButton(t("nav.feedback"))
+        feedback.setObjectName("Ghost")
+        feedback.setToolTip(t("nav.feedback_tip", email=FEEDBACK_EMAIL))
+        feedback.clicked.connect(lambda: open_feedback(self))
+        layout.addWidget(feedback)
+
+        about = QPushButton(t("nav.about"))
         about.setObjectName("Ghost")
         about.clicked.connect(lambda: open_about(self))
         layout.addWidget(about)
@@ -118,6 +134,7 @@ class MainWindow(QMainWindow):
         self.home.browse_requested.connect(self._browse_files)
         self.convert.finished.connect(self._after_convert)
         self.settings_page.theme_changed.connect(self.apply_theme)
+        self.settings_page.language_selected.connect(self._language_selected)
         self.settings_page.saved.connect(self._settings_saved)
 
     def _after_convert(self) -> None:
@@ -131,6 +148,16 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             apply_theme(app, theme)
+
+    # -- language --------------------------------------------------------
+    def _language_selected(self, code: str) -> None:
+        if self.convert.worker is not None:
+            self.convert.status.setText(t("convert.status.busy_language"))
+            self.settings_page.sync_language()
+            return
+        set_locale(code)
+        self._page = self.stack.currentIndex()
+        self._build()
 
     # -- actions ---------------------------------------------------------
     def go(self, index: int) -> None:
@@ -149,9 +176,9 @@ class MainWindow(QMainWindow):
     def _browse_files(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(
             self,
-            "选择文档",
+            t("dialog.choose_docs"),
             str(self.settings.last_open_dir or Path.home()),
-            "文档 (*.pdf *.docx *.xlsx *.pptx)",
+            t("dialog.filter_docs"),
         )
         if files:
             self.settings.last_open_dir = str(Path(files[0]).parent)

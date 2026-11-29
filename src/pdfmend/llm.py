@@ -22,6 +22,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
+from .i18n import t
+
 DEFAULT_PROVIDERS: dict[str, tuple[str, str, str]] = {
     # name: (base_url, model, key env var)
     "deepseek": ("https://api.deepseek.com", "deepseek-chat", "DEEPSEEK_API_KEY"),
@@ -67,7 +69,7 @@ def config_from_env(provider: str | None = None, model: str | None = None) -> Co
     name = (provider or os.environ.get("PDFMEND_LLM_PROVIDER") or "deepseek").lower()
     if name not in DEFAULT_PROVIDERS:
         raise LLMError(
-            f"未知 provider：{name}（可选：{', '.join(sorted(DEFAULT_PROVIDERS))}）"
+            t("llm.unknown_provider", name=name, options=", ".join(sorted(DEFAULT_PROVIDERS)))
         )
     base, default_model, key_env = DEFAULT_PROVIDERS[name]
     return Config(
@@ -82,10 +84,7 @@ def config_from_env(provider: str | None = None, model: str | None = None) -> Co
 def _post(path: str, payload: dict, cfg: Config) -> dict:
     if not cfg.api_key:
         _, _, key_env = DEFAULT_PROVIDERS[cfg.provider]
-        raise MissingKeyError(
-            f"没有 {cfg.provider} 的 API key。设置环境变量 {key_env}"
-            f"（或 PDFMEND_LLM_API_KEY）后重试；key 只从环境读取，不会写进任何文件。"
-        )
+        raise MissingKeyError(t("llm.no_key", provider=cfg.provider, env=key_env))
     request = urllib.request.Request(
         cfg.base_url.rstrip("/") + path,
         data=json.dumps(payload).encode("utf-8"),
@@ -101,15 +100,15 @@ def _post(path: str, payload: dict, cfg: Config) -> dict:
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:300]
         detail = detail.replace(cfg.api_key, _mask(cfg.api_key))
-        raise LLMError(f"{cfg.provider} 返回 HTTP {exc.code}：{detail}") from exc
+        raise LLMError(t("llm.http_error", provider=cfg.provider, code=exc.code, detail=detail)) from exc
     except urllib.error.URLError as exc:
-        raise LLMError(f"连不上 {cfg.base_url}：{exc.reason}") from exc
+        raise LLMError(t("llm.connect_error", url=cfg.base_url, reason=exc.reason)) from exc
     except TimeoutError as exc:
-        raise LLMError(f"{cfg.provider} 超时（{cfg.timeout:.0f}s）") from exc
+        raise LLMError(t("llm.timeout", provider=cfg.provider, seconds=cfg.timeout)) from exc
     try:
         return json.loads(body)
     except json.JSONDecodeError as exc:
-        raise LLMError(f"响应不是 JSON：{body[:200]}") from exc
+        raise LLMError(t("llm.bad_json", body=body[:200])) from exc
 
 
 def chat(
@@ -133,7 +132,7 @@ def chat(
     try:
         content = body["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise LLMError(f"响应缺少 choices：{str(body)[:200]}") from exc
+        raise LLMError(t("llm.no_choices", body=str(body)[:200])) from exc
     if isinstance(content, list):  # some VL models return content parts
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
     return content or ""
@@ -148,26 +147,22 @@ def parse_json(text: str) -> dict:
             cleaned = cleaned.rstrip()[:-3]
     start, end = cleaned.find("{"), cleaned.rfind("}")
     if start == -1 or end == -1 or end < start:
-        raise LLMError(f"模型没返回 JSON 对象：{text[:200]}")
+        raise LLMError(t("llm.not_object", body=text[:200]))
     try:
         value = json.loads(cleaned[start : end + 1])
     except json.JSONDecodeError as exc:
-        raise LLMError(f"JSON 解析失败：{exc.msg}（{text[:200]}）") from exc
+        raise LLMError(t("llm.parse_failed", error=exc.msg, body=text[:200])) from exc
     if not isinstance(value, dict):
-        raise LLMError("模型返回的 JSON 不是对象")
+        raise LLMError(t("llm.json_not_object"))
     return value
 
 
-SYSTEM_PROMPT = (
-    "你是严谨的文档字段抽取器。只依据用户给的文本作答，不要推测。"
-    "只输出一个 JSON 对象，键来自 schema，找不到的字段填 null。"
-)
+def system_prompt() -> str:
+    return t("llm.system_prompt")
 
-VISION_PROMPT = (
-    "你是严谨的文档字段抽取器。用户会给出页面图片和（可能不完整的）文本，"
-    "以图片为准，文本只作补充。只输出一个 JSON 对象，键来自 schema，"
-    "找不到的字段填 null；看不清就填 null，不要猜。"
-)
+
+def vision_prompt() -> str:
+    return t("llm.vision_prompt")
 
 
 def _data_url(image: bytes, mime: str = "image/png") -> str:
@@ -180,23 +175,23 @@ def build_field_messages(
     images: list[bytes] | None = None,
     max_chars: int = 12000,
 ) -> list[dict]:
-    clipped = text if len(text) <= max_chars else text[:max_chars] + "\n...(已截断)"
+    clipped = text if len(text) <= max_chars else text[:max_chars] + t("llm.truncated")
     body = (
-        "schema：\n"
+        t("llm.schema_header")
         + json.dumps(schema, ensure_ascii=False, indent=2)
-        + "\n\n文档文本：\n"
+        + t("llm.doc_text_header")
         + clipped
     )
     if not images:
         return [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt()},
             {"role": "user", "content": body},
         ]
     parts: list[dict] = [{"type": "text", "text": body}]
     for image in images:
         parts.append({"type": "image_url", "image_url": {"url": _data_url(image)}})
     return [
-        {"role": "system", "content": VISION_PROMPT},
+        {"role": "system", "content": vision_prompt()},
         {"role": "user", "content": parts},
     ]
 
@@ -214,14 +209,8 @@ def extract_fields(
     return parse_json(content)
 
 
-CHUNK_PROMPT = (
-    "你是严谨的文档字段抽取器。用户给的是长文档的一个片段，只依据这个片段作答："
-    "片段里没有的字段不要用常识补全，填 null。每个抽到的字段必须给出原文证据"
-    "（照抄出现该值的句子）和它所在的页码，以及 0 到 1 的置信度。"
-    "只输出一个 JSON 对象，形如 "
-    '{"fields": {"字段名": {"value": ..., "evidence": "...", "source_page": 1, '
-    '"confidence": 0.9}}}，不要输出别的文字。'
-)
+def chunk_prompt() -> str:
+    return t("llm.chunk_prompt")
 
 
 def build_chunk_messages(
@@ -236,23 +225,23 @@ def build_chunk_messages(
     max_chars: int = 20000,
 ) -> list[dict]:
     """Prompt for one chunk: a page range, a field list, and quoted evidence."""
-    clipped = text if len(text) <= max_chars else text[:max_chars] + "\n...(本块已截断)"
-    head = f"文档类型：{title}\n本片段范围：第 {page_start}–{page_end} 页\n字段清单：\n{schema_text}\n"
+    clipped = text if len(text) <= max_chars else text[:max_chars] + t("llm.chunk_truncated")
+    head = t("llm.chunk_header", title=title, start=page_start, end=page_end, schema=schema_text)
     if focus:
-        head += "\n只找这些字段，其余字段不要输出：" + "、".join(focus) + "\n"
+        head += t("llm.chunk_focus", fields=t("common.list_sep").join(focus))
     if context:
-        head += "\n[上文，仅供参考，不要从这里抽取]\n" + context + "\n"
-    body = head + "\n文档片段：\n" + clipped
+        head += t("llm.chunk_context", context=context)
+    body = head + t("llm.chunk_body") + clipped
     if not images:
         return [
-            {"role": "system", "content": CHUNK_PROMPT},
+            {"role": "system", "content": chunk_prompt()},
             {"role": "user", "content": body},
         ]
     parts: list[dict] = [{"type": "text", "text": body}]
     for image in images:
         parts.append({"type": "image_url", "image_url": {"url": _data_url(image)}})
     return [
-        {"role": "system", "content": CHUNK_PROMPT + " 用户还附了片段所在页的图片，以图片补充文本。"},
+        {"role": "system", "content": chunk_prompt() + t("llm.chunk_vision_note")},
         {"role": "user", "content": parts},
     ]
 

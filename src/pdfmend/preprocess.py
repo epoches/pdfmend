@@ -17,6 +17,8 @@ except ImportError:  # pragma: no cover - depends on install
 
 from PIL import Image
 
+from pdfmend.i18n import t
+
 
 class DependencyError(RuntimeError):
     """Optional imaging stack is missing."""
@@ -24,7 +26,7 @@ class DependencyError(RuntimeError):
 
 def _np():
     if np is None:
-        raise DependencyError('图像预处理需要 numpy：pip install "pdfmend[ocr]"')
+        raise DependencyError(t("preprocess.need_numpy"))
     return np
 
 
@@ -32,9 +34,7 @@ def _cv2():
     try:
         import cv2
     except ImportError as exc:  # pragma: no cover - depends on install
-        raise DependencyError(
-            '图像预处理需要 OpenCV：pip install "pdfmend[ocr]"'
-        ) from exc
+        raise DependencyError(t("preprocess.need_cv2")) from exc
     return cv2
 
 

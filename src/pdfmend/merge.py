@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import re
 
+from .i18n import t
+
 DATE_RE = re.compile(r"(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})")
 NUM_CLEAN = re.compile(r"[¥￥$€£\s,，]")
 MISSING = (None, "", [], {})
@@ -225,7 +227,7 @@ def payload(merged: dict, profile: dict, meta: dict) -> dict:
         item = merged.get(name)
         if item is None:
             fields[name] = None
-            evidence[name] = {"status": "missing", "reason": "原文中没有找到该字段"}
+            evidence[name] = {"status": "missing", "reason": t("merge.missing_evidence")}
             continue
         fields[name] = item["value"]
         evidence[name] = {

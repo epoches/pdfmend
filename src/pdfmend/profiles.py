@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from pdfmend.i18n import t
+
 PROFILE_DIR = Path(__file__).with_name("profiles")
 ALIASES = {
     "简历": "resume",
@@ -43,11 +45,11 @@ def load(name: str) -> dict:
     path = PROFILE_DIR / f"{key}.json"
     if not path.exists():
         raise ProfileError(
-            f"未知模板 {name!r}；可用：{', '.join(available())}"
+            t("profile.unknown", name=name, options=", ".join(available()))
         )
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data.get("fields"), dict) or not data["fields"]:
-        raise ProfileError(f"{path.name} 没有定义 fields")
+        raise ProfileError(t("profile.no_fields", name=path.name))
     data.setdefault("name", key)
     data.setdefault("document_type", key)
     data.setdefault("title", key)
@@ -58,7 +60,7 @@ def from_schema(path: Path) -> dict:
     """Wrap a plain ``{field: description}`` schema file as a default profile."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not data:
-        raise ProfileError("schema 必须是非空 JSON 对象")
+        raise ProfileError(t("fields.schema_not_object"))
     fields = {}
     for key, value in data.items():
         if isinstance(value, dict):
@@ -70,8 +72,8 @@ def from_schema(path: Path) -> dict:
     return {
         "name": "custom",
         "document_type": "document",
-        "title": "自定义字段",
-        "description": "用户提供的字段清单",
+        "title": t("profile.custom_title"),
+        "description": t("profile.custom_description"),
         "fields": fields,
         "structure": {},
     }
@@ -96,11 +98,11 @@ def schema_text(profile: dict) -> str:
         if kind == "array" and isinstance(item, dict) and item:
             shape = " of {" + ", ".join(item.keys()) + "}"
         elif kind == "number":
-            shape = " (纯数字)"
+            shape = t("profile.shape_number")
         elif kind == "date":
             shape = " (YYYY-MM-DD)"
         hints = spec.get("hints") or []
-        note = f"（线索词：{'、'.join(hints[:6])}）" if hints else ""
+        note = t("profile.hint_note", hints="、".join(hints[:6])) if hints else ""
         lines.append(f"- {name} [{kind}{shape}]{note}")
     return "\n".join(lines)
 

@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import t as _t
 from .model import Block, Document
 
 DEFAULT_TARGET = 6500
@@ -45,7 +46,7 @@ class Chunk:
 
     def prompt_text(self, with_context: bool = True) -> str:
         if with_context and self.context:
-            return f"[上文，仅供参考，不要重复抽取]\n{self.context}\n[本段开始]\n{self.text}"
+            return _t("chunk.context_prefix", context=self.context, text=self.text)
         return self.text
 
     def to_dict(self) -> dict:
@@ -69,7 +70,7 @@ def _block_text(block: Block) -> str:
     if block.kind == "table" and block.table:
         t = block.table
         rows = [" | ".join(c for c in row) for row in t.rows]
-        head = f"[表 {t.id}，第 {t.page or '?'} 页，{t.shape}]"
+        head = _t("chunk.table_head", id=t.id, page=t.page or "?", shape=t.shape)
         return head + "\n" + "\n".join(rows)
     return block.text
 

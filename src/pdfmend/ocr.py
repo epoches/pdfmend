@@ -17,6 +17,8 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+from pdfmend.i18n import t
+
 
 class OcrUnavailable(RuntimeError):
     """PaddleOCR (or paddlepaddle) is not installed."""
@@ -131,7 +133,7 @@ def _engine(lang: str = "ch"):
         try:
             from paddleocr import PaddleOCR
         except Exception as exc:  # pragma: no cover - depends on install
-            raise OcrUnavailable('PaddleOCR 未安装：pip install "pdfmend[ocr]"') from exc
+            raise OcrUnavailable(t("ocr.not_installed")) from exc
         for kwargs in attempts:
             try:
                 engine = PaddleOCR(**kwargs)
@@ -140,7 +142,7 @@ def _engine(lang: str = "ch"):
                 continue
             _ENGINES[lang] = engine
             return engine
-    raise OcrUnavailable(f"PaddleOCR 初始化失败：{last}")
+    raise OcrUnavailable(t("ocr.init_failed", error=last))
 
 
 def _line_from_points(points, text: str, conf: float) -> Line:
@@ -221,7 +223,7 @@ def ocr_image(image: Image.Image, lang: str = "ch") -> list[Line]:
     try:
         import numpy as np  # only needed once we actually call paddle
     except ImportError as exc:  # pragma: no cover - ocr extra always ships numpy
-        raise OcrUnavailable('图像预处理需要 numpy：pip install "pdfmend[ocr]"') from exc
+        raise OcrUnavailable(t("preprocess.need_numpy")) from exc
     engine = _engine(lang)
     array = np.asarray(image.convert("RGB"))
     with _quiet():

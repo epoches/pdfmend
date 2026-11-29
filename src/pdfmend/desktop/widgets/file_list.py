@@ -13,14 +13,9 @@ from PySide6.QtWidgets import (
 )
 
 from pdfmend.desktop.state import Workspace
+from pdfmend.i18n import t
 
-STATUS_TEXT = {
-    "pending": "等待",
-    "running": "处理中…",
-    "done": "完成",
-    "failed": "失败",
-    "cancelled": "已取消",
-}
+STATUSES = ("pending", "running", "done", "failed", "cancelled")
 
 
 class FileTable(QTableWidget):
@@ -31,7 +26,14 @@ class FileTable(QTableWidget):
     def __init__(self, workspace: Workspace, parent=None) -> None:
         super().__init__(0, 4, parent)
         self.workspace = workspace
-        self.setHorizontalHeaderLabels(["文件", "大小", "状态", "分数"])
+        self.setHorizontalHeaderLabels(
+            [
+                t("filetable.file"),
+                t("filetable.size"),
+                t("filetable.status"),
+                t("filetable.score"),
+            ]
+        )
         self.verticalHeader().setVisible(False)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -67,7 +69,7 @@ class FileTable(QTableWidget):
         self.setItem(row, 0, name)
         size = path.stat().st_size if path.exists() else 0
         self.setItem(row, 1, QTableWidgetItem(_human(size)))
-        self.setItem(row, 2, QTableWidgetItem(STATUS_TEXT["pending"]))
+        self.setItem(row, 2, QTableWidgetItem(t("status.pending")))
         score = QTableWidgetItem("")
         score.setTextAlignment(Qt.AlignCenter)
         self.setItem(row, 3, score)
@@ -76,7 +78,7 @@ class FileTable(QTableWidget):
         row = self._row_for(path)
         if row < 0:
             return
-        label = STATUS_TEXT.get(status, status)
+        label = t(f"status.{status}") if status in STATUSES else status
         item = self.item(row, 2)
         if item is not None:
             item.setText(label)

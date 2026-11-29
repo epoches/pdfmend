@@ -2,7 +2,7 @@
 
 Shown in two situations:
 
-* the user clicks "支持作者" / "Donation";
+* the user clicks the support link (``nav.support``);
 * an unregistered copy has just finished its 5th, 10th, ... conversion.
 
 Nothing here limits functionality -- the dialog only asks.
@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pdfmend.i18n import t, tn
+
 SPONSORS_URL = "https://github.com/sponsors/epoches"
 REPO_URL = "https://github.com/epoches/pdfmend"
 ASSET = Path(__file__).resolve().parent.parent / "assets" / "donation.png"
@@ -38,7 +40,8 @@ def donation_pixmap(width: int = 240) -> QPixmap:
 class DonationDialog(QDialog):
     def __init__(self, parent=None, reminder: bool = False, count: int = 0) -> None:
         super().__init__(parent)
-        self.setWindowTitle("支持作者" if not reminder else "谢谢使用 PDFMend")
+        window_title = t("donation.window_thanks") if reminder else t("donation.window")
+        self.setWindowTitle(window_title)
         self.setMinimumWidth(620)
 
         layout = QHBoxLayout(self)
@@ -55,39 +58,31 @@ class DonationDialog(QDialog):
         side = QVBoxLayout()
         side.setSpacing(10)
 
-        title = QLabel("支持 PDFMend" if not reminder else f"已转换 {count} 个文件")
+        heading = tn("donation.converted", count) if reminder else t("donation.title")
+        title = QLabel(heading)
         title.setObjectName("PageTitle")
         side.addWidget(title)
 
-        body = (
-            "PDFMend 永久免费、功能不设限，也不上传你的文件。"
-            "如果它替你省下了时间，欢迎用微信扫左边的赞赏码，金额随意；"
-            "不赞赏也完全不影响使用。"
-        )
-        if reminder:
-            body = (
-                f"你已经完成 {count} 次转换。这个工具没有试用期，也不会因为不付费减少功能；"
-                "它只是一直在提醒你：如果它真的有用，可以扫左边的码请作者喝杯咖啡。"
-            )
+        body = t("donation.body_reminder", count=count) if reminder else t("donation.body")
         intro = QLabel(body)
         intro.setObjectName("Muted")
         intro.setWordWrap(True)
         side.addWidget(intro)
 
-        tips = QLabel("微信扫码即可；海外可用 GitHub Sponsors。注册用户不会看到这个提示。")
+        tips = QLabel(t("donation.tips"))
         tips.setObjectName("Muted")
         tips.setWordWrap(True)
         side.addWidget(tips)
         side.addStretch(1)
 
         buttons = QHBoxLayout()
-        sponsors = QPushButton("GitHub Sponsors")
+        sponsors = QPushButton(t("donation.sponsors"))
         sponsors.setObjectName("Primary")
         sponsors.setMinimumWidth(160)
         sponsors.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SPONSORS_URL)))
-        repo = QPushButton("项目主页")
+        repo = QPushButton(t("common.repo"))
         repo.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(REPO_URL)))
-        close = QPushButton("关闭")
+        close = QPushButton(t("common.close"))
         close.clicked.connect(self.accept)
         buttons.addWidget(sponsors)
         buttons.addWidget(repo)

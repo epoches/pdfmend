@@ -50,7 +50,7 @@ pdfmend-gui = "pdfmend.desktop.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pdfmend = ["profiles/*.json", "desktop/assets/*.png"]
+pdfmend = ["profiles/*.json", "desktop/assets/*.png", "i18n/locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from pdfmend import usage
 from pdfmend.extract import extract
+from pdfmend.i18n import t
 from pdfmend.model import Report
 from pdfmend.quality import score_document
 from pdfmend.render import to_json, to_markdown, to_xlsx, write_html
@@ -53,7 +54,7 @@ class ConversionResult:
 
     @property
     def verdict(self) -> str:
-        return self.report.verdict if self.report else "失败"
+        return self.report.verdict if self.report else t("errors.failed")
 
     @property
     def output_names(self) -> list[str]:
@@ -61,7 +62,7 @@ class ConversionResult:
 
     def message(self) -> str:
         if self.error:
-            return f"{self.source.name}: 失败 — {self.error}"
+            return f"{self.source.name}: {t('errors.failed')} — {self.error}"
         return f"{self.source.name}: {self.score}/100 {self.verdict}"
 
     def to_dict(self) -> dict:
@@ -115,7 +116,9 @@ def normalize_formats(formats) -> tuple[str, ...]:
             cleaned.append(name)
     unknown = [f for f in cleaned if f not in FORMATS]
     if unknown:
-        raise ValueError(f"未知格式：{','.join(unknown)}（可选 {','.join(FORMATS)}）")
+        raise ValueError(
+            t("errors.unknown_format", names=",".join(unknown), formats=",".join(FORMATS))
+        )
     return tuple(cleaned)
 
 
@@ -139,10 +142,12 @@ def convert_file(
     started = time.perf_counter()
     try:
         if ocr not in ("never", "auto", "always"):
-            raise ValueError(f"未知 OCR 模式：{ocr}")
+            raise ValueError(t("errors.unknown_ocr", mode=ocr))
         wanted = normalize_formats(formats)
         if not supported(src):
-            raise ValueError(f"不支持的文件类型：{src.suffix or '(无扩展名)'}")
+            raise ValueError(
+                t("errors.unsupported_type", suffix=src.suffix or t("errors.no_extension"))
+            )
         outdir = Path(output_dir) if output_dir else src.parent
         outdir.mkdir(parents=True, exist_ok=True)
 
@@ -158,7 +163,7 @@ def convert_file(
                 if report.tables:
                     result.outputs["xlsx"] = to_xlsx(report, output_path(src, outdir, "xlsx"))
                 else:
-                    result.warnings.append("没有表格，跳过 xlsx")
+                    result.warnings.append(t("errors.warn_no_tables"))
             elif fmt == "json":
                 result.outputs["json"] = to_json(report, output_path(src, outdir, "json"))
             elif fmt == "html":

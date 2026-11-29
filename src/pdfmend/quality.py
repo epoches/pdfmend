@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 
+from .i18n import t
 from .model import Document, Report, Table
 
 NUM_RE = re.compile(
@@ -174,8 +175,8 @@ def score_table(table: Table) -> None:
 
 
 def score_document(doc: Document) -> Report:
-    for t in doc.tables:
-        score_table(t)
+    for table in doc.tables:
+        score_table(table)
 
     reasons: list[str] = []
     total_chars = max(1, doc.text_chars + doc.damaged_chars)
@@ -184,25 +185,21 @@ def score_document(doc: Document) -> Report:
     text_health = max(0.0, 1.0 - 2.0 * damage_ratio - 0.6 * scan_ratio)
 
     if doc.damaged_chars:
-        reasons.append(f"{doc.damaged_chars} 个字符无法正确解码（可能是 CID 字体或编码问题）")
+        reasons.append(t("quality.reason.damaged", count=doc.damaged_chars))
     if doc.scanned_pages:
         shown = ", ".join(str(p) for p in doc.scanned_pages[:8])
         more = "..." if len(doc.scanned_pages) > 8 else ""
-        reasons.append(
-            f"第 {shown}{more} 页没有文本层（扫描件）：安装 pdfmend[ocr] 后加 --ocr auto 可识别"
-        )
+        reasons.append(t("quality.reason.scanned", pages=shown, more=more))
     ocr_pages = list(doc.meta.get("ocr_pages") or [])
     if ocr_pages:
         shown = ", ".join(str(p) for p in ocr_pages[:8])
         more = "..." if len(ocr_pages) > 8 else ""
-        reasons.append(f"第 {shown}{more} 页由 OCR 识别（扫描/手写），数字与专有名词请核对")
+        reasons.append(t("quality.reason.ocr", pages=shown, more=more))
         text_health = max(0.0, text_health - 0.2 * len(ocr_pages) / max(1, doc.pages))
     ocr_errors = list(doc.meta.get("ocr_errors") or [])
     if ocr_errors:
         first = str(ocr_errors[0]).splitlines()[0][:120]
-        reasons.append(
-            f"OCR 未完成（{len(ocr_errors)} 页）：{first}；这些页仍按「没有文本层」处理"
-        )
+        reasons.append(t("quality.reason.ocr_failed", count=len(ocr_errors), first=first))
 
     table_score = None
     if doc.tables:
@@ -210,14 +207,14 @@ def score_document(doc: Document) -> Report:
         table_score = sum(t.confidence * max(1, t.n_rows) for t in doc.tables) / weight
         weak = [t for t in doc.tables if t.confidence < 0.6]
         if weak:
-            reasons.append(f"{len(weak)}/{len(doc.tables)} 张表置信度低于 0.6，建议人工抽查")
+            reasons.append(
+                t("quality.reason.weak_tables", weak=len(weak), total=len(doc.tables))
+            )
         sparse = [t for t in doc.tables if "sparse_rows" in t.flags]
         if sparse:
-            reasons.append(
-                f"{len(sparse)} 张表有大量空白格（单元格换行或纵向合并被拆开），建议对照原文件抽查"
-            )
+            reasons.append(t("quality.reason.sparse", count=len(sparse)))
     elif doc.text_chars == 0:
-        reasons.append("没有提取到任何文本")
+        reasons.append(t("quality.reason.no_text"))
 
     structure_score, structure_notes = _structure_score(doc)
     reasons.extend(structure_notes)
@@ -245,13 +242,13 @@ def score_document(doc: Document) -> Report:
 
     score = int(round(max(0, min(100, score))))
     if score >= 85:
-        verdict = "可直接使用"
+        verdict = t("quality.verdict.good")
     elif score >= 60:
-        verdict = "需抽查"
+        verdict = t("quality.verdict.warn")
     else:
-        verdict = "建议人工复核"
+        verdict = t("quality.verdict.bad")
     if not reasons:
-        reasons.append("未发现明显问题")
+        reasons.append(t("quality.reason.clean"))
 
     return Report(document=doc, score=score, verdict=verdict, reasons=reasons,
                   tables=doc.tables, dimensions=dims)
@@ -284,20 +281,18 @@ def _structure_score(doc: Document) -> tuple[float | None, list[str]]:
     if longest > LONG_PARAGRAPH:
         over = (longest - LONG_PARAGRAPH) / 2000.0
         score -= min(0.45, 0.15 + 0.30 * over)
-        notes.append(
-            f"最长段落 {longest} 字且没有分段：可能是多段被合并，建议对照原文检查段落结构"
-        )
+        notes.append(t("quality.reason.long_para", chars=longest))
     bullet_lines = [b for b in paras if _BULLETISH.match(b.text)]
     if len(bullet_lines) >= 2 and not lists:
         score -= 0.25
-        notes.append(f"检测到 {len(bullet_lines)} 处列表符号但没有列表结构，Markdown 里会是一段文字")
+        notes.append(t("quality.reason.bullets", count=len(bullet_lines)))
     clause_lines = [b for b in blocks if _CLAUSEISH.match(b.text or "")]
     if len(clause_lines) >= 2 and not clauses:
         score -= 0.20
-        notes.append("检测到多条「第 X 条」条款但没有条款结构")
+        notes.append(t("quality.reason.clauses"))
     if doc.pages >= 2 and doc.text_chars > 1500 and not headings:
         score -= 0.20
-        notes.append("多页文档没有识别到任何标题或章节，结构可能丢失")
+        notes.append(t("quality.reason.no_headings"))
     return max(0.15, score), notes
 
 
@@ -325,9 +320,9 @@ def _field_score(doc: Document) -> tuple[float | None, list[str]]:
     score = 0.6 * coverage + 0.3 * evidence + 0.1 * (1.0 - min(1.0, conflicts / max(1, found)))
     notes: list[str] = []
     if found < total:
-        notes.append(f"字段抽取：{found}/{total} 个字段有值，其余在原文中没有找到")
+        notes.append(t("quality.reason.fields_missing", found=found, total=total))
     if conflicts:
-        notes.append(f"字段抽取：{conflicts} 个字段出现冲突值，需要人工确认")
+        notes.append(t("quality.reason.fields_conflict", count=conflicts))
     if found and evidenced < found:
-        notes.append(f"字段抽取：{found - evidenced} 个字段没有可定位的原文证据")
+        notes.append(t("quality.reason.fields_no_evidence", count=found - evidenced))
     return max(0.0, score), notes

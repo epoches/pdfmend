@@ -25,13 +25,14 @@ from pdfmend.config.settings import Settings
 from pdfmend.desktop.state import Workspace
 from pdfmend.desktop.widgets.quality_card import QualityCard
 from pdfmend.desktop.workers import AiWorker
+from pdfmend.i18n import t, tn
 from pdfmend.services.conversion import ConversionResult
 
 PROFILES = (
-    ("", "通用（不套模板）"),
-    ("resume", "简历 resume"),
-    ("contract", "合同 contract"),
-    ("research_report", "研报 research_report"),
+    ("", "profile.none"),
+    ("resume", "profile.resume"),
+    ("contract", "profile.contract"),
+    ("research_report", "profile.research_report"),
 )
 
 
@@ -49,7 +50,7 @@ class ResultsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(12)
-        title = QLabel("结果预览")
+        title = QLabel(t("results.title"))
         title.setObjectName("PageTitle")
         layout.addWidget(title)
 
@@ -57,7 +58,7 @@ class ResultsPage(QWidget):
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(QLabel("处理结果"))
+        left_layout.addWidget(QLabel(t("results.list_title")))
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._show_row)
         left_layout.addWidget(self.list, 1)
@@ -72,8 +73,8 @@ class ResultsPage(QWidget):
         self.tabs = QTabWidget()
         self.markdown = _text_view()
         self.report_json = _text_view()
-        self.tabs.addTab(self.markdown, "Markdown 预览")
-        self.tabs.addTab(self.report_json, "报告 JSON")
+        self.tabs.addTab(self.markdown, t("results.tab.md"))
+        self.tabs.addTab(self.report_json, t("results.tab.json"))
 
         outputs = QWidget()
         out_layout = QVBoxLayout(outputs)
@@ -81,30 +82,30 @@ class ResultsPage(QWidget):
         self.files = QListWidget()
         out_layout.addWidget(self.files, 1)
         buttons = QHBoxLayout()
-        open_file = QPushButton("打开文件")
+        open_file = QPushButton(t("results.open_file"))
         open_file.clicked.connect(self._open_selected_file)
-        open_dir = QPushButton("打开所在文件夹")
+        open_dir = QPushButton(t("results.open_dir"))
         open_dir.clicked.connect(self._open_selected_dir)
         buttons.addWidget(open_file)
         buttons.addWidget(open_dir)
         buttons.addStretch(1)
         out_layout.addLayout(buttons)
-        self.tabs.addTab(outputs, "输出文件")
+        self.tabs.addTab(outputs, t("results.tab.outputs"))
         right_layout.addWidget(self.tabs, 1)
 
         ai_box = QWidget()
         ai_layout = QVBoxLayout(ai_box)
         ai_layout.setContentsMargins(0, 8, 0, 0)
         ai_row = QHBoxLayout()
-        ai_row.addWidget(QLabel("AI 字段抽取"))
+        ai_row.addWidget(QLabel(t("results.ai_label")))
         self.profile = QComboBox()
         for key, label in PROFILES:
-            self.profile.addItem(label, key)
+            self.profile.addItem(t(label), key)
         ai_row.addWidget(self.profile)
-        self.ai_button = QPushButton("抽取字段")
+        self.ai_button = QPushButton(t("results.ai_button"))
         self.ai_button.clicked.connect(self.start_ai)
         ai_row.addWidget(self.ai_button)
-        self.ai_status = QLabel("使用设置里的 API Key；没有 Key 不影响本地功能")
+        self.ai_status = QLabel(t("results.ai_hint"))
         self.ai_status.setObjectName("Muted")
         ai_row.addWidget(self.ai_status, 1)
         ai_layout.addLayout(ai_row)
@@ -127,9 +128,14 @@ class ResultsPage(QWidget):
         self.list.clear()
         for result in self.workspace.results:
             if result.ok:
-                label = f"{result.source.name}  ·  {result.score}/100  {result.verdict}"
+                label = t(
+                    "results.row_ok",
+                    name=result.source.name,
+                    score=result.score,
+                    verdict=result.verdict,
+                )
             else:
-                label = f"{result.source.name}  ·  失败"
+                label = t("results.row_failed", name=result.source.name)
             item = QListWidgetItem(label)
             item.setData(0x0100, result)
             self.list.addItem(item)
@@ -171,7 +177,7 @@ class ResultsPage(QWidget):
             item.setData(0x0100, str(path))
             self.files.addItem(item)
         self.ai_preview.clear()
-        self.ai_status.setText("使用设置里的 API Key；没有 Key 不影响本地功能")
+        self.ai_status.setText(t("results.ai_hint"))
         self.ai_button.setEnabled(result.ok)
 
     # -- outputs ---------------------------------------------------------
@@ -197,7 +203,7 @@ class ResultsPage(QWidget):
             return
         profile = self.profile.currentData() or None
         self.ai_button.setEnabled(False)
-        self.ai_status.setText("抽取中…")
+        self.ai_status.setText(t("results.ai_running"))
         self.ai_preview.clear()
 
         worker = AiWorker(
@@ -216,20 +222,25 @@ class ResultsPage(QWidget):
         if result.ok:
             stats = result.stats or {}
             self.ai_status.setText(
-                f"完成：找到 {stats.get('found', 0)}/{stats.get('fields', 0)} 个字段"
-                f"，冲突 {stats.get('conflicts', 0)}，用时 {result.seconds:.1f}s"
+                t(
+                    "results.ai_done",
+                    found=stats.get("found", 0),
+                    fields=stats.get("fields", 0),
+                    conflicts=tn("common.conflicts", stats.get("conflicts", 0)),
+                    seconds=result.seconds,
+                )
             )
             self.ai_preview.setPlainText(
                 json.dumps(result.fields, ensure_ascii=False, indent=2)[:20000]
             )
         else:
-            self.ai_status.setText(f"失败：{result.error}")
+            self.ai_status.setText(t("results.ai_failed", message=result.error))
             self.ai_preview.setPlainText(result.error or "")
 
     def _ai_failed(self, message: str) -> None:
         self.ai_worker = None
         self.ai_button.setEnabled(True)
-        self.ai_status.setText(f"失败：{message}")
+        self.ai_status.setText(t("results.ai_failed", message=message))
 
 
 def _text_view() -> QPlainTextEdit:

@@ -19,8 +19,7 @@ from PySide6.QtWidgets import (
 from pdfmend.config.settings import Settings
 from pdfmend.desktop.state import Workspace
 from pdfmend.desktop.widgets.drop_zone import DropZone
-
-FILTER = "文档 (*.pdf *.docx *.xlsx *.pptx);;所有文件 (*.*)"
+from pdfmend.i18n import t
 
 
 class HomePage(QWidget):
@@ -38,18 +37,18 @@ class HomePage(QWidget):
 
         title = QLabel("PDFMend")
         title.setObjectName("PageTitle")
-        hint = QLabel("本地文档解析与质量检测：PDF / Word / Excel / PPT → Markdown、Excel、JSON、HTML。文件不出本机。")
+        hint = QLabel(t("home.hint"))
         hint.setObjectName("PageHint")
         hint.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(hint)
 
-        self.drop = DropZone("支持 PDF · DOCX · XLSX · PPTX，可拖入文件夹")
+        self.drop = DropZone(t("home.drop_hint"))
         layout.addWidget(self.drop)
 
         row = QHBoxLayout()
-        add_file = QPushButton("添加文件")
-        add_folder = QPushButton("添加文件夹")
+        add_file = QPushButton(t("dialog.add_files"))
+        add_folder = QPushButton(t("dialog.add_folder"))
         add_file.clicked.connect(self.pick_files)
         add_folder.clicked.connect(self.pick_folder)
         row.addWidget(add_file)
@@ -57,15 +56,12 @@ class HomePage(QWidget):
         row.addStretch(1)
         layout.addLayout(row)
 
-        steps = QLabel(
-            "1 拖入文件 → 2 选导出格式 → 3 看质量分与错误提示 → 4 拿去用\n"
-            "转换是纯本地的；只有「AI 抽取字段」会把文字发给你配置的模型。"
-        )
+        steps = QLabel(t("home.steps"))
         steps.setObjectName("Muted")
         steps.setWordWrap(True)
         layout.addWidget(steps)
 
-        recent_title = QLabel("最近处理")
+        recent_title = QLabel(t("home.recent"))
         recent_title.setObjectName("PageHint")
         self.recent = QListWidget()
         self.recent.setMaximumHeight(180)
@@ -81,12 +77,14 @@ class HomePage(QWidget):
     # -- actions ---------------------------------------------------------
     def pick_files(self) -> None:
         start = str(self.settings.output_dir or Path.home())
-        files, _ = QFileDialog.getOpenFileNames(self, "添加文件", start, FILTER)
+        files, _ = QFileDialog.getOpenFileNames(
+            self, t("dialog.add_files"), start, t("dialog.filter_combined")
+        )
         if files:
             self.files_added.emit(files)
 
     def pick_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "添加文件夹", str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(self, t("dialog.add_folder"), str(Path.home()))
         if folder:
             self.files_added.emit([folder])
 
@@ -105,7 +103,7 @@ class HomePage(QWidget):
             item.setData(Qt.UserRole, path)
             self.recent.addItem(item)
         if self.recent.count() == 0:
-            item = QListWidgetItem("还没有记录，先处理一个文件吧。")
+            item = QListWidgetItem(t("home.recent_empty"))
             item.setFlags(Qt.NoItemFlags)
             self.recent.addItem(item)
 

@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
+from pdfmend.i18n import t
 from pdfmend.services.conversion import supported
 
 
@@ -17,7 +18,7 @@ class DropZone(QFrame):
     paths_dropped = Signal(list)
     browse_requested = Signal()
 
-    def __init__(self, hint: str = "把 PDF / Word / Excel / PPT 拖到这里", parent=None) -> None:
+    def __init__(self, hint: str = "", parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("DropZone")
         self.setAcceptDrops(True)
@@ -27,10 +28,10 @@ class DropZone(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(6)
-        self.title = QLabel("＋ 添加文件")
+        self.title = QLabel(f"＋ {t('dialog.add_files')}")
         self.title.setObjectName("DropTitle")
         self.title.setAlignment(Qt.AlignCenter)
-        self.hint = QLabel(hint)
+        self.hint = QLabel(hint or t("home.drop_hint"))
         self.hint.setObjectName("DropHint")
         self.hint.setAlignment(Qt.AlignCenter)
         self.hint.setWordWrap(True)

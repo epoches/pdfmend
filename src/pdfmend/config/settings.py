@@ -34,6 +34,7 @@ DEFAULTS: dict[str, Any] = {
     "model": "",
     "base_url": "",
     "theme": "system",
+    "language": "auto",
     "last_open_dir": "",
     "check_updates": True,
     "webhook": "",
@@ -188,6 +189,16 @@ class Settings:
     @theme.setter
     def theme(self, value: str) -> None:
         self.set("theme", value)
+
+    @property
+    def language(self) -> str:
+        """``auto`` or an explicit locale code; see :mod:`pdfmend.i18n`."""
+        value = str(self.get("language", "auto") or "auto").strip().lower()
+        return value if value in ("auto", "zh", "en") else "auto"
+
+    @language.setter
+    def language(self, value: str) -> None:
+        self.set("language", str(value or "auto"))
 
     @property
     def recent_files(self) -> list[str]:

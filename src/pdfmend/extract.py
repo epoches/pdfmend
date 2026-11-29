@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from . import structure
+from .i18n import t as _t
 from .model import Block, Document, Table
 
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
@@ -338,7 +339,7 @@ def _pdf(path: Path, ocr: str = "never") -> Document:
                             doc.scanned_pages.remove(page_no)
                     elif ocr == "always":
                         doc.meta.setdefault("ocr_errors", []).append(
-                            f"page {page_no}: OCR 不可用（安装 pdfmend[ocr] 后重试）"
+                            f"page {page_no}: {_t('ocr.unavailable')}"
                         )
             pages.append(
                 {
@@ -561,7 +562,7 @@ EXTRACTORS = {".pdf": _pdf, ".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx}
 def extract(path: Path, ocr: str = "never") -> Document:
     suffix = path.suffix.lower()
     if suffix not in EXTRACTORS:
-        raise ValueError(f"unsupported file type: {suffix} (支持 .pdf .docx .xlsx .pptx)")
+        raise ValueError(_t("extract.unsupported_binary", suffix=suffix))
     if ocr not in ("auto", "always", "never"):
         raise ValueError(f"ocr must be auto/always/never, got {ocr!r}")
     doc = _pdf(path, ocr=ocr) if suffix == ".pdf" else EXTRACTORS[suffix](path)

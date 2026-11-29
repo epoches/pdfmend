@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, QUrl, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, QUrl, QUrlQuery, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
@@ -16,9 +16,20 @@ from PySide6.QtWidgets import (
 
 from pdfmend import __version__, licensing
 from pdfmend.desktop.dialogs.donation import ASSET, open_donation
+from pdfmend.i18n import t
 
 REPO_URL = "https://github.com/epoches/pdfmend"
 AUTHOR = "epoch"
+FEEDBACK_EMAIL = "epoches@sohu.com"
+
+
+def open_feedback(parent: QWidget | None = None) -> None:
+    """Open the user's mail client with a feedback message addressed to the author."""
+    url = QUrl(f"mailto:{FEEDBACK_EMAIL}")
+    query = QUrlQuery()
+    query.addQueryItem("subject", t("about.mail_subject", version=__version__))
+    url.setQuery(query)
+    QDesktopServices.openUrl(url)
 
 
 def _qr_label(width: int = 190) -> QLabel:
@@ -73,7 +84,7 @@ class _RequestWorker(QRunnable):
 class RegisterDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("注册 PDFMend")
+        self.setWindowTitle(t("register.window"))
         self.setMinimumWidth(560)
         self.pool = QThreadPool.globalInstance()
 
@@ -81,53 +92,50 @@ class RegisterDialog(QDialog):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(8)
 
-        title = QLabel("注册")
+        title = QLabel(t("register.title"))
         title.setObjectName("PageTitle")
         layout.addWidget(title)
 
-        hint = QLabel(
-            "注册码由「注册名 + 签发日期 + 本机 MAC」算出，所以内网、离线也能验证。"
-            "先填邮箱与赞助单号申请，作者审核后会把码发到邮箱。"
-        )
+        hint = QLabel(t("register.hint"))
         hint.setObjectName("Muted")
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
-        machine = QLabel(f"本机机器码：{licensing.machine_id()}")
+        machine = QLabel(t("about.machine", machine=licensing.machine_id()))
         machine.setObjectName("Muted")
         machine.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout.addWidget(machine)
 
-        step1 = QLabel("第一步 · 申请注册码")
+        step1 = QLabel(t("register.step1"))
         step1.setObjectName("SectionTitle")
         layout.addWidget(step1)
 
         self.user = QLineEdit()
-        self.user.setPlaceholderText("注册名，例如 张三 或 admin")
+        self.user.setPlaceholderText(t("register.user_placeholder"))
         self.user.setText(licensing.load_license().username)
         layout.addWidget(self.user)
 
         self.email = QLineEdit()
-        self.email.setPlaceholderText("邮箱，注册码会发到这里")
+        self.email.setPlaceholderText(t("register.email_placeholder"))
         layout.addWidget(self.email)
 
         self.txn = QLineEdit()
-        self.txn.setPlaceholderText("赞助码 / 交易单号（微信支付里的商户单号）")
+        self.txn.setPlaceholderText(t("register.txn_placeholder"))
         layout.addWidget(self.txn)
 
-        request = QPushButton("提交申请")
+        request = QPushButton(t("register.submit"))
         request.clicked.connect(self._request)
         request_row = QHBoxLayout()
         request_row.addWidget(request)
         request_row.addStretch(1)
         layout.addLayout(request_row)
 
-        step2 = QLabel("第二步 · 填注册码")
+        step2 = QLabel(t("register.step2"))
         step2.setObjectName("SectionTitle")
         layout.addWidget(step2)
 
         self.code = QLineEdit()
-        self.code.setPlaceholderText("邮件里的注册码，例如 20261117-ABCDEFGH23456789")
+        self.code.setPlaceholderText(t("register.code_placeholder"))
         layout.addWidget(self.code)
 
         self.status = QLabel(licensing.license_summary())
@@ -136,14 +144,14 @@ class RegisterDialog(QDialog):
         layout.addWidget(self.status)
 
         buttons = QHBoxLayout()
-        self.check = QPushButton("验证并注册")
+        self.check = QPushButton(t("register.verify"))
         self.check.setObjectName("Primary")
         self.check.clicked.connect(lambda: self._submit(True))
-        self.offline = QPushButton("仅本机验证")
+        self.offline = QPushButton(t("register.offline"))
         self.offline.clicked.connect(lambda: self._submit(False))
-        self.clear = QPushButton("清除注册")
+        self.clear = QPushButton(t("register.clear"))
         self.clear.clicked.connect(self._clear)
-        close = QPushButton("关闭")
+        close = QPushButton(t("common.close"))
         close.clicked.connect(self.accept)
         buttons.addWidget(self.check)
         buttons.addWidget(self.offline)
@@ -153,7 +161,7 @@ class RegisterDialog(QDialog):
         layout.addLayout(buttons)
 
     def _request(self) -> None:
-        self.status.setText("提交中…")
+        self.status.setText(t("register.submitting"))
         worker = _RequestWorker(self.user.text(), self.email.text(), self.txn.text())
         worker.signals.done.connect(self._requested)
         self.pool.start(worker)
@@ -162,7 +170,7 @@ class RegisterDialog(QDialog):
         self.status.setText(("✅ " if ok else "❌ ") + message)
 
     def _submit(self, allow_server: bool) -> None:
-        self.status.setText("验证中…")
+        self.status.setText(t("register.verifying"))
         for button in (self.check, self.offline):
             button.setEnabled(False)
         worker = _RegisterWorker(self.user.text(), self.code.text(), allow_server)
@@ -178,15 +186,15 @@ class RegisterDialog(QDialog):
 
     def _clear(self) -> None:
         licensing.clear_license()
-        self.status.setText("已清除本机注册信息")
+        self.status.setText(t("register.cleared"))
         self.code.clear()
 
 
 class AboutDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("关于 PDFMend")
-        self.setMinimumWidth(660)
+        self.setWindowTitle(t("about.window"))
+        self.setMinimumWidth(700)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
@@ -200,18 +208,25 @@ class AboutDialog(QDialog):
         title.setObjectName("PageTitle")
         side.addWidget(title)
 
-        author = QLabel(f"作者：{AUTHOR}（github.com/epoches）")
+        author = QLabel(t("about.author", author=AUTHOR))
         side.addWidget(author)
 
-        blurb = QLabel(
-            "本地文档解析与质量检测：PDF / Word / Excel / PPT → Markdown、Excel、JSON、HTML。"
-            "文件不出本机；只有主动使用 AI 字段抽取时才会把文本发给你配置的模型。"
-        )
+        blurb = QLabel(t("about.blurb"))
         blurb.setObjectName("Muted")
         blurb.setWordWrap(True)
         side.addWidget(blurb)
 
-        donate = QLabel("如果它帮到了你，可以用微信扫左边的码请作者喝杯咖啡。")
+        feedback = QLabel(
+            t("about.feedback", link=f'<a href="mailto:{FEEDBACK_EMAIL}">{FEEDBACK_EMAIL}</a>')
+        )
+        feedback.setObjectName("Muted")
+        feedback.setWordWrap(True)
+        feedback.setTextFormat(Qt.RichText)
+        feedback.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        feedback.setOpenExternalLinks(True)
+        side.addWidget(feedback)
+
+        donate = QLabel(t("about.donate"))
         donate.setObjectName("Muted")
         donate.setWordWrap(True)
         side.addWidget(donate)
@@ -221,23 +236,26 @@ class AboutDialog(QDialog):
         self.license_label.setWordWrap(True)
         side.addWidget(self.license_label)
 
-        machine = QLabel(f"本机机器码：{licensing.machine_id()}")
+        machine = QLabel(t("about.machine", machine=licensing.machine_id()))
         machine.setObjectName("Muted")
         side.addWidget(machine)
         side.addStretch(1)
 
         buttons = QHBoxLayout()
-        donate_button = QPushButton("支持作者")
+        donate_button = QPushButton(t("nav.support"))
         donate_button.clicked.connect(lambda: open_donation(self))
-        register = QPushButton("注册…")
+        register = QPushButton(t("about.register"))
         register.setObjectName("Primary")
         register.clicked.connect(self._open_register)
-        repo = QPushButton("项目主页")
+        feedback_button = QPushButton(t("about.feedback_button"))
+        feedback_button.clicked.connect(lambda: open_feedback(self))
+        repo = QPushButton(t("common.repo"))
         repo.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(REPO_URL)))
-        close = QPushButton("关闭")
+        close = QPushButton(t("common.close"))
         close.clicked.connect(self.accept)
         buttons.addWidget(donate_button)
         buttons.addWidget(register)
+        buttons.addWidget(feedback_button)
         buttons.addWidget(repo)
         buttons.addStretch(1)
         buttons.addWidget(close)

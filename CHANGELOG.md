@@ -1,5 +1,20 @@
 # Changelog
 
+## 未发布
+
+- **中英双语（i18n）**：新增 `src/pdfmend/i18n/`——`core.py` 提供 `t()` / `tn()` / `set_locale()` / `resolve_locale()`，`locales/zh.json`（源语言）与 `locales/en.json` 是扁平 key 目录，句子带 `{named}` 占位符而不拼字符串，计数名词走 `tn()` 的 `.one`/`.other`。桌面端全部界面、命令行帮助与输出、报告标签（Markdown / HTML / Excel）、质量分结论与原因、注册与打赏提示、各类错误信息都从目录取文案；源码里不再保留硬编码中文（解析正则、文档结构模板、profile 别名除外）。
+- **切换方式**：桌面「设置 → 语言」（跟随系统 / 简体中文 / English，切换即时重建界面，不重启、队列与结果不丢）；命令行 `pdfmend --lang {auto,zh,en} …`（写在子命令前）；环境变量 `PDFMEND_LANG`；设置项 `language` 默认 `auto`。
+- **locale 解析顺序**：`PDFMEND_LANG` > 设置项 > `LC_ALL`/`LC_MESSAGES`/`LANG` > Windows 界面语言 > 默认 `zh`（中文仍是默认，保持"中文优先"；缺键回退中文，再缺返回 key 本身，不会启动即崩）。
+- **提示词跟随语言**：字段抽取的 system/user 提示词改成 `llm.system_prompt` / `llm.vision_prompt` / `llm.chunk_prompt` / `llm.chunk_vision_note` 等目录项，中文环境的文案与之前逐字一致。
+- **打包**：`pyproject.toml` 的 `package-data` 增加 `i18n/locales/*.json`；PyInstaller 的 `collect_data_files("pdfmend")` 会自动带上，安装包无需改动。
+- **英文单复数**：`common.pages` / `common.tables` / `common.conflicts` 等计数名词一律走 `tn()`，报告摘要与质量卡在 1 和 n 时分别输出「1 table」/「2 tables」「1 page」/「2 pages」，不再出现「1 tables」。
+- **测试**：新增 `tests/test_i18n.py`（23 项）——zh/en 键一一对应、占位符一致、每条文案都能 `str.format`、`.one/.other` 成对、源码里 `t()` / `_t()` / `tn()` / `_tn()` 引用的键都真实存在、桌面与命令行源码不再有硬编码中文。全套 **180 passed**。
+
+## 0.8.1 — 2026-11-25
+
+- **程序里加了反馈邮箱 `epoches@sohu.com`**：左侧栏新增「反馈」按钮；「关于」窗口里邮箱可直接点开，并多了「写邮件反馈」按钮；打赏提醒弹窗也留了邮箱。点开的是本机邮件客户端，主题预填「PDFMend 0.8.1 使用反馈」。
+- **官网下载页上线** <https://jyang.top/pdfmend/>：安装包与免安装包放在独立的 `download/` 目录，页面里有截图、与 markitdown 的实测对比、质量分说明和反馈方式。
+
 ## 0.8.0 — 2026-11-18
 
 - **注册改成两步：先申请，等邮件**。「关于 → 注册…」现在分「第一步 · 申请注册码」（注册名、邮箱、赞助码/交易单号 → 提交）和「第二步 · 填注册码」（注册名 + 邮件里的码 → 验证并注册）。申请会把本机机器码一起提交给 `https://jyang.top/api/regrequest.php`。

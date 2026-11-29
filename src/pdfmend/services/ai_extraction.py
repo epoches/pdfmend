@@ -18,6 +18,7 @@ from pathlib import Path
 
 from pdfmend import fields, llm
 from pdfmend.config import settings as config
+from pdfmend.i18n import t
 
 ENV_PROVIDER = "PDFMEND_LLM_PROVIDER"
 ENV_MODEL = "PDFMEND_LLM_MODEL"
@@ -114,7 +115,7 @@ def extract_fields(
         name, chosen_model, base_url, key = resolved(provider, model)
         if not key:
             env = config.ENV_KEYS.get(name, "API Key")
-            raise llm.MissingKeyError(f"没有配置 {name} 的 API Key。请在设置里填写，或设置环境变量 {env}。")
+            raise llm.MissingKeyError(t("errors.missing_key", provider=name, env=env))
         with _exported(name, chosen_model, base_url, key):
             path = fields.run(
                 src,

@@ -24,10 +24,17 @@ from pdfmend.desktop.state import Workspace
 from pdfmend.desktop.widgets.drop_zone import DropZone
 from pdfmend.desktop.widgets.file_list import FileTable
 from pdfmend.desktop.workers import BatchWorker
+from pdfmend.i18n import t, tn
 from pdfmend.services.batch import STATUS_DONE, STATUS_FAILED, Job
 
-FORMATS = (("md", "Markdown"), ("xlsx", "Excel"), ("json", "JSON"), ("html", "HTML 报告"))
-OCR_MODES = (("auto", "自动（仅扫描页）"), ("always", "总是 OCR"), ("never", "关闭"))
+FORMATS = ("md", "xlsx", "json", "html")
+FORMAT_LABELS = {"md": "Markdown", "xlsx": "Excel", "json": "JSON", "html": "format.html"}
+OCR_MODES = ("auto", "always", "never")
+
+
+def _format_label(key: str) -> str:
+    label = FORMAT_LABELS[key]
+    return t(label) if label.startswith("format.") else label
 
 
 class ConvertPage(QWidget):
@@ -46,11 +53,11 @@ class ConvertPage(QWidget):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(12)
 
-        title = QLabel("文件转换")
+        title = QLabel(t("convert.title"))
         title.setObjectName("PageTitle")
         layout.addWidget(title)
 
-        self.drop = DropZone("把文件或文件夹拖进来")
+        self.drop = DropZone(t("convert.drop_hint"))
         self.drop.setMinimumHeight(110)
         layout.addWidget(self.drop)
 
@@ -59,16 +66,16 @@ class ConvertPage(QWidget):
 
         tools = QHBoxLayout()
         for label, slot in (
-            ("添加文件", self.pick_files),
-            ("添加文件夹", self.pick_folder),
-            ("移除所选", self.remove_selected),
-            ("清空", workspace.clear_files),
+            (t("dialog.add_files"), self.pick_files),
+            (t("dialog.add_folder"), self.pick_folder),
+            (t("convert.remove_selected"), self.remove_selected),
+            (t("convert.clear"), workspace.clear_files),
         ):
             button = QPushButton(label)
             button.clicked.connect(slot)
             tools.addWidget(button)
         tools.addStretch(1)
-        self.summary = QLabel("0 个文件")
+        self.summary = QLabel(tn("convert.file_count", 0))
         self.summary.setObjectName("Muted")
         tools.addWidget(self.summary)
         layout.addLayout(tools)
@@ -76,20 +83,20 @@ class ConvertPage(QWidget):
         options = QGridLayout()
         options.setHorizontalSpacing(10)
         options.setVerticalSpacing(8)
-        options.addWidget(QLabel("输出目录"), 0, 0)
+        options.addWidget(QLabel(t("convert.label.outdir")), 0, 0)
         self.outdir = QLineEdit(str(settings.output_dir or ""))
-        self.outdir.setPlaceholderText("留空 = 与源文件同目录")
+        self.outdir.setPlaceholderText(t("convert.outdir_placeholder"))
         options.addWidget(self.outdir, 0, 1)
-        pick = QPushButton("浏览…")
+        pick = QPushButton(t("common.browse"))
         pick.clicked.connect(self.pick_outdir)
         options.addWidget(pick, 0, 2)
 
-        options.addWidget(QLabel("导出格式"), 1, 0)
+        options.addWidget(QLabel(t("convert.label.formats")), 1, 0)
         fmt_row = QHBoxLayout()
         self.fmt_boxes: dict[str, QCheckBox] = {}
         chosen = settings.formats
-        for key, label in FORMATS:
-            box = QCheckBox(label)
+        for key in FORMATS:
+            box = QCheckBox(_format_label(key))
             box.setChecked(key in chosen)
             self.fmt_boxes[key] = box
             fmt_row.addWidget(box)
@@ -98,11 +105,11 @@ class ConvertPage(QWidget):
 
         options.addWidget(QLabel("OCR"), 2, 0)
         self.ocr = QComboBox()
-        for key, label in OCR_MODES:
-            self.ocr.addItem(label, key)
+        for key in OCR_MODES:
+            self.ocr.addItem(t(f"ocr.{key}"), key)
         index = max(0, self.ocr.findData(settings.ocr))
         self.ocr.setCurrentIndex(index)
-        ocr_hint = QLabel("需要安装 pdfmend[ocr]；首次识别较慢")
+        ocr_hint = QLabel(t("convert.ocr_hint"))
         ocr_hint.setObjectName("Muted")
         options.addWidget(self.ocr, 2, 1)
         options.addWidget(ocr_hint, 2, 2)
@@ -110,16 +117,16 @@ class ConvertPage(QWidget):
         layout.addLayout(options)
 
         actions = QHBoxLayout()
-        self.start_button = QPushButton("开始转换")
+        self.start_button = QPushButton(t("convert.start"))
         self.start_button.setObjectName("Primary")
         self.start_button.clicked.connect(self.start)
-        self.cancel_button = QPushButton("取消")
+        self.cancel_button = QPushButton(t("common.cancel"))
         self.cancel_button.setEnabled(False)
         self.cancel_button.clicked.connect(self.cancel)
         self.progress = QProgressBar()
         self.progress.setValue(0)
         self.progress.setFormat("%p%")
-        self.status = QLabel("就绪")
+        self.status = QLabel(t("convert.status.ready"))
         self.status.setObjectName("Muted")
         actions.addWidget(self.start_button)
         actions.addWidget(self.cancel_button)
@@ -135,19 +142,23 @@ class ConvertPage(QWidget):
     # -- file picking ----------------------------------------------------
     def pick_files(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(
-            self, "添加文件", str(self.settings.output_dir or Path.home()),
-            "文档 (*.pdf *.docx *.xlsx *.pptx)",
+            self,
+            t("dialog.add_files"),
+            str(self.settings.output_dir or Path.home()),
+            t("dialog.filter_docs"),
         )
         if files:
             self.files_added.emit(files)
 
     def pick_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "添加文件夹", str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(self, t("dialog.add_folder"), str(Path.home()))
         if folder:
             self.files_added.emit([folder])
 
     def pick_outdir(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "选择输出目录", str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(
+            self, t("dialog.choose_outdir"), str(Path.home())
+        )
         if folder:
             self.outdir.setText(folder)
 
@@ -160,7 +171,7 @@ class ConvertPage(QWidget):
 
     def _sync_summary(self) -> None:
         count = len(self.workspace.files)
-        self.summary.setText(f"{count} 个文件")
+        self.summary.setText(tn("convert.file_count", count))
         self.start_button.setEnabled(count > 0 or self.worker is not None)
 
     def sync_settings(self) -> None:
@@ -174,11 +185,11 @@ class ConvertPage(QWidget):
         if self.worker is not None:
             return
         if not self.workspace.files:
-            self.status.setText("先添加文件")
+            self.status.setText(t("convert.status.no_files"))
             return
         formats = self._selected_formats()
         if not formats:
-            self.status.setText("至少选一种导出格式")
+            self.status.setText(t("convert.status.no_formats"))
             return
         outdir = Path(self.outdir.text().strip()) if self.outdir.text().strip() else None
         self.settings.formats = formats
@@ -191,7 +202,7 @@ class ConvertPage(QWidget):
             self.table.set_status(job.source, "pending")
         self.progress.setValue(0)
         self.progress.setMaximum(len(self._jobs))
-        self.status.setText("开始处理…")
+        self.status.setText(t("convert.status.starting"))
         self._set_running(True)
 
         worker = BatchWorker(self._jobs, outdir, formats, self.ocr.currentData())
@@ -206,7 +217,7 @@ class ConvertPage(QWidget):
     def cancel(self) -> None:
         if self.worker is not None:
             self.worker.cancel()
-            self.status.setText("正在取消…（当前文件会先做完）")
+            self.status.setText(t("convert.status.cancelling"))
 
     def _set_running(self, running: bool) -> None:
         self.start_button.setEnabled(not running)
@@ -215,7 +226,7 @@ class ConvertPage(QWidget):
 
     def _job_started(self, job: Job) -> None:
         self.table.set_status(job.source, "running")
-        self.status.setText(f"处理中：{job.source.name}")
+        self.status.setText(t("convert.status.running", name=job.source.name))
 
     def _job_finished(self, job: Job) -> None:
         status = "done" if job.status == STATUS_DONE else "failed"
@@ -235,7 +246,7 @@ class ConvertPage(QWidget):
         done = sum(1 for job in jobs if job.status == STATUS_DONE)
         failed = sum(1 for job in jobs if job.status == STATUS_FAILED)
         self.progress.setValue(self.progress.maximum())
-        self.status.setText(f"完成 {done} 个，失败 {failed} 个")
+        self.status.setText(t("convert.status.done", done=done, failed=failed))
         for result in results:
             if result.ok:
                 self.settings.add_recent(result.source)
@@ -244,4 +255,4 @@ class ConvertPage(QWidget):
     def _failed(self, message: str) -> None:
         self.worker = None
         self._set_running(False)
-        self.status.setText(f"出错：{message}")
+        self.status.setText(t("convert.status.failed", message=message))

@@ -37,6 +37,7 @@ from pathlib import Path
 
 from pdfmend import runtime
 from pdfmend import __version__
+from pdfmend.i18n import t
 
 # Shared secret for the local check.  It is in the source on purpose: the goal
 # is honest users and a greppable audit trail, not copy protection.
@@ -72,7 +73,7 @@ def _digest(user: str, day: str, mac: str) -> str:
 def make_code(user: str, day: date | str | None = None, mac: str | None = None) -> str:
     """Build the code for one user/date/machine triple (used by the vendor)."""
     if not normalize_user(user):
-        raise ValueError("用户名不能为空")
+        raise ValueError(t("licensing.err.user_required"))
     if day is None:
         day = date.today()
     if isinstance(day, str):
@@ -91,26 +92,26 @@ def verify_code(
     user = normalize_user(user)
     code = (code or "").strip().upper()
     if not user:
-        return False, "请填写用户名"
+        return False, t("licensing.need_user")
     if not code:
-        return False, "请填写注册码"
+        return False, t("licensing.need_code")
     if code == "ADMIN" and user.lower() == TEST_PAIR[0]:
-        return False, "admin/admin 是服务器测试码，需要联网验证"
+        return False, t("licensing.test_code")
     match = DATE_RE.match(code)
     if not match:
-        return False, "注册码格式不对（应形如 20261117-XXXXXXXX）"
+        return False, t("licensing.bad_format")
     stamp, digest = match.groups()
     try:
         issued = datetime.strptime(stamp, "%Y%m%d").date()
     except ValueError:
-        return False, "注册码里的日期无效"
+        return False, t("licensing.bad_date")
     today = today or date.today()
     if issued > today:
-        return False, "注册码的日期在将来"
+        return False, t("licensing.future_date")
     expected = _digest(user, stamp, mac or machine_id())
     if not hmac.compare_digest(expected, digest):
-        return False, "注册码与本机或用户名不匹配"
-    return True, f"已注册（{issued.isoformat()} 签发）"
+        return False, t("licensing.mismatch")
+    return True, t("licensing.registered", date=issued.isoformat())
 
 
 # ------------------------------------------------------------------- state file
@@ -236,12 +237,13 @@ def check_server(user: str, code: str, timeout: float = 6.0) -> ServerResult:
             message = ""
             if isinstance(data, dict):
                 message = str(data.get("message") or data.get("msg") or "")
-            return ServerResult(ok=ok, reachable=True, message=message or ("有效" if ok else "无效"), payload=data)
+            fallback = t("licensing.server_valid") if ok else t("licensing.server_invalid")
+            return ServerResult(ok=ok, reachable=True, message=message or fallback, payload=data)
         except urllib.error.HTTPError as exc:
             last = f"HTTP {exc.code}"
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = str(getattr(exc, "reason", exc))
-    return ServerResult(ok=False, reachable=False, message=f"服务器连接失败：{last}")
+    return ServerResult(ok=False, reachable=False, message=t("licensing.server_unreachable", error=last))
 
 
 # --------------------------------------------------------------------- public
@@ -265,9 +267,9 @@ def request_code(
     email = (email or "").strip()
     txn = (txn or "").strip()
     if not user or not email or not txn:
-        return ServerResult(ok=False, reachable=True, message="请填写注册名、邮箱和赞助单号")
+        return ServerResult(ok=False, reachable=True, message=t("licensing.need_all"))
     if "@" not in email or "." not in email.split("@")[-1]:
-        return ServerResult(ok=False, reachable=True, message="邮箱格式看起来不对")
+        return ServerResult(ok=False, reachable=True, message=t("licensing.bad_email"))
     fields = {
         "id": user,
         "email": email,
@@ -292,7 +294,8 @@ def request_code(
             message = ""
             if isinstance(data, dict):
                 message = str(data.get("message") or data.get("msg") or "")
-            return ServerResult(ok=ok, reachable=True, message=message or ("已提交" if ok else "提交失败"), payload=data)
+            fallback = t("licensing.submitted") if ok else t("licensing.submit_failed")
+            return ServerResult(ok=ok, reachable=True, message=message or fallback, payload=data)
         except urllib.error.HTTPError as exc:
             detail = ""
             try:
@@ -302,7 +305,9 @@ def request_code(
             last = f"HTTP {exc.code} {detail[:120]}".strip()
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = str(getattr(exc, "reason", exc))
-    return ServerResult(ok=False, reachable=False, message=f"提交失败：{last}")
+    return ServerResult(
+        ok=False, reachable=False, message=t("licensing.request_unreachable", error=last)
+    )
 
 
 def register(
@@ -322,11 +327,11 @@ def register(
     if not ok and allow_server:
         server = check_server(user, code, timeout=timeout)
         if server.ok:
-            ok, source, note = True, "server", "服务器验证通过"
+            ok, source, note = True, "server", t("licensing.server_ok")
         elif server.reachable:
-            note = f"{reason}；服务器也拒绝（{server.message}）"
+            note = t("licensing.server_rejected", reason=reason, message=server.message)
         else:
-            note = f"{reason}；{server.message}"
+            note = reason + t("common.sentence_sep") + server.message
     if not ok:
         return False, note
     save_license(
@@ -361,7 +366,7 @@ def is_registered(timeout: float = 4.0) -> bool:
 def license_summary() -> str:
     lic = load_license()
     if not lic.active:
-        return "未注册（全部功能可用，仅每 5 次转换提示一次支持作者）"
+        return t("licensing.state.unregistered")
     if is_registered():
-        return f"已注册：{lic.username}"
-    return "注册信息已失效，请在「关于」里重新验证"
+        return t("licensing.state.registered", user=lic.username)
+    return t("licensing.state.expired")

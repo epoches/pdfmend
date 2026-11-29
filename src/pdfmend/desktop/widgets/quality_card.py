@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from pdfmend.i18n import t, tn
 from pdfmend.services.conversion import ConversionResult
 
 COLOR_OK = "#1a7f37"
@@ -38,7 +39,7 @@ class QualityCard(QFrame):
         self.score = QLabel("—")
         self.score.setObjectName("ScoreValue")
         self.score.setAlignment(Qt.AlignCenter)
-        self.verdict = QLabel("先添加文件并转换")
+        self.verdict = QLabel(t("quality.empty_verdict"))
         self.verdict.setObjectName("ScoreVerdict")
         self.file_label = QLabel("")
         self.file_label.setObjectName("ScoreFile")
@@ -62,7 +63,7 @@ class QualityCard(QFrame):
     def clear(self) -> None:
         self.score.setText("—")
         self.score.setStyleSheet("")
-        self.verdict.setText("先添加文件并转换")
+        self.verdict.setText(t("quality.empty_verdict"))
         self.file_label.setText("")
         self.meta.setText("")
         self.reasons.clear()
@@ -71,7 +72,7 @@ class QualityCard(QFrame):
         if not result.ok or result.report is None:
             self.score.setText("!")
             self.score.setStyleSheet(f"color:{COLOR_BAD};")
-            self.verdict.setText("处理失败")
+            self.verdict.setText(t("quality.failed"))
             self.file_label.setText(result.source.name)
             self.meta.setText(result.error or "")
             self.reasons.clear()
@@ -85,12 +86,18 @@ class QualityCard(QFrame):
 
         tables = report.tables
         good = sum(1 for t in tables if t.confidence >= 0.85)
-        meta = f"{report.document.pages} 页 · {len(tables)} 张表（{good} 张高置信）"
+        meta = t(
+            "quality.meta",
+            pages=tn("common.pages", report.document.pages),
+            tables=tn("common.tables", len(tables)),
+            good=good,
+        )
         steps = list(dict.fromkeys(report.document.meta.get("ocr_steps") or []))
         if steps:
-            meta += " · 预处理：" + "、".join(steps)
+            meta += t("quality.meta.preprocess", steps=t("common.list_sep").join(steps))
         if report.document.meta.get("ocr_pages"):
-            meta += " · OCR 页：" + "、".join(str(p) for p in report.document.meta["ocr_pages"])
+            pages = t("common.list_sep").join(str(p) for p in report.document.meta["ocr_pages"])
+            meta += t("quality.meta.ocr", pages=pages)
         self.meta.setText(meta)
 
         self.reasons.clear()
@@ -99,4 +106,4 @@ class QualityCard(QFrame):
         for warning in result.warnings:
             self.reasons.addItem(warning)
         if not report.reasons and not result.warnings:
-            self.reasons.addItem("未发现明显问题。")
+            self.reasons.addItem(t("quality.no_issues"))

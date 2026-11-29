@@ -23,6 +23,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .i18n import t
+
 KINDS = ("heading", "para", "bullet_list", "numbered_list", "clause", "quote", "table")
 DEFAULT_FILE = Path("corrections.jsonl")
 
@@ -42,7 +44,7 @@ def load_structure(path: str | Path) -> dict:
         return raw["structure"]
     if isinstance(raw, dict) and ("sections" in raw or "blocks" in raw):
         return raw
-    raise FeedbackError(f"{path}: 不是 pdfmend structure 的输出")
+    raise FeedbackError(t("feedback.not_structure", path=path))
 
 
 def _walk(node: dict):
@@ -60,7 +62,7 @@ def find_block(structure: dict, block_id: str) -> dict:
     for node in _walk(structure):
         if node.get("id") == block_id:
             return node
-    raise FeedbackError(f"结构里没有 {block_id} 这个块；先看 pdfmend structure --json 的 id")
+    raise FeedbackError(t("feedback.no_block", block=block_id))
 
 
 def _block_text(block: dict) -> str:
@@ -83,13 +85,15 @@ def record(
 ) -> dict:
     """Build a correction record from a structure tree and a block id."""
     if corrected_type not in KINDS:
-        raise FeedbackError(f"不认识的类型 {corrected_type!r}；可选：{'、'.join(KINDS)}")
+        raise FeedbackError(
+            t("feedback.unknown_kind", kind=corrected_type, options=", ".join(KINDS))
+        )
     block = find_block(structure, block_id)
     original = block.get("type") or ""
     if original.startswith("heading_"):
         original = "heading"
     if original == corrected_type:
-        raise FeedbackError(f"{block_id} 已经是 {corrected_type}，不需要纠正")
+        raise FeedbackError(t("feedback.already", block=block_id, kind=corrected_type))
     return {
         "v": 1,
         "created_at": created_at or _now(),
@@ -124,7 +128,9 @@ def load(path: str | Path = DEFAULT_FILE) -> list[dict]:
         try:
             out.append(json.loads(line))
         except json.JSONDecodeError as exc:
-            raise FeedbackError(f"{target}:{lineno} 不是合法 JSON：{exc}") from exc
+            raise FeedbackError(
+                t("feedback.not_json", path=target, line=lineno, error=exc)
+            ) from exc
     return out
 
 
@@ -134,7 +140,7 @@ def stats(records: list[dict]) -> dict:
     for item in records:
         key = f"{item.get('original_type', '?')} -> {item.get('corrected_type', '?')}"
         transitions[key] = transitions.get(key, 0) + 1
-        doc_type = item.get("document_type") or "(未标注)"
+        doc_type = item.get("document_type") or t("feedback.unmarked")
         by_type[doc_type] = by_type.get(doc_type, 0) + 1
     top = sorted(transitions.items(), key=lambda kv: (-kv[1], kv[0]))
     return {"total": len(records), "transitions": dict(top), "by_document_type": by_type}
